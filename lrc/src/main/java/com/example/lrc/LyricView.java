@@ -67,7 +67,7 @@ public class LyricView extends View {
         currentIndex = -1;
         if (getWidth() > 0) {
             engine.init(normalPaint, activePaint, getWidth());
-            resetScroll();
+            snapToCurrent();
         }
         invalidate();
     }
@@ -77,17 +77,20 @@ public class LyricView extends View {
         super.onSizeChanged(w, h, oldw, oldh);
         if (engine != null) {
             engine.init(normalPaint, activePaint, w);
-            resetScroll();
+            snapToCurrent();
         }
     }
 
-    /**
-     * 前奏期（currentIndex == -1）把第一行停在中央偏下一行的位置
-     */
-    private void resetScroll() {
-        if (engine.entries.isEmpty()) return;
-        LyricEntry first = engine.entries.get(0);
-        scrollY = -(getHeight() - first.lineHeight) / 2f - first.lineHeight;
+    /** 按当前 currentIndex 把 scrollY 定到"该行在屏幕中央"位置；-1 时第一行位于中央下方一行 */
+    private void snapToCurrent() {
+        if (engine.entries.isEmpty() || getHeight() == 0) return;
+        if (currentIndex < 0) {
+            LyricEntry first = engine.entries.get(0);
+            scrollY = -(getHeight() - first.lineHeight) / 2f - first.lineHeight;
+        } else {
+            LyricEntry entry = engine.entries.get(currentIndex);
+            scrollY = entry.offsetY - (getHeight() - entry.lineHeight) / 2f;
+        }
     }
 
     @Override
@@ -112,12 +115,7 @@ public class LyricView extends View {
         int idx = engine.findIndexAt(timeMs);
         if (idx == currentIndex) return;
         currentIndex = idx;
-        if (idx < 0) {
-            resetScroll();
-        } else {
-            LyricEntry entry = engine.entries.get(idx);
-            scrollY = entry.offsetY - (getHeight() - entry.lineHeight) / 2f;
-        }
+        snapToCurrent();
         invalidate();
     }
 
