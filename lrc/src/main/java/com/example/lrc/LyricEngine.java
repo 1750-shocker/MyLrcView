@@ -1,0 +1,55 @@
+package com.example.lrc;
+
+import android.text.Layout;
+import android.text.StaticLayout;
+import android.text.TextPaint;
+
+import java.util.List;
+
+public class LyricEngine {
+    List<LyricEntry> entries;
+
+    public LyricEngine(List<LyricEntry> entries) {
+        this.entries = entries;
+    }
+
+    public void init(TextPaint textPaint, int viewWidth) {
+        float offsetY = 0f;
+        for (LyricEntry entry : entries) {
+            entry.staticLayout = StaticLayout.Builder
+                    .obtain(entry.text, 0, entry.text.length(), textPaint, viewWidth)
+                    .setAlignment(Layout.Alignment.ALIGN_CENTER)
+                    .setIncludePad(false)
+                    .build();
+            entry.lineHeight = entry.staticLayout.getHeight();
+            entry.offsetY = offsetY;
+            offsetY += entry.lineHeight;
+        }
+    }
+
+    /**
+     * 返回最后一个 timestamp ≤ timeMs 的索引，无则返回 -1
+     * 边界：
+     *   1. 空列表 → -1
+     *   2. timeMs 比所有都早 → -1
+     *   3. timeMs 恰好等于某个 timestamp → 返回那行
+     *   4. timeMs 落在两行之间 → 返回前一行
+     *   5. timeMs 比所有都晚 → 返回最后一行
+     * @param timeMs 歌曲进度
+     * @return 歌词（List<LyricEntry>）下标
+     */
+    public int findIndexAt(long timeMs) {
+        if (entries == null || entries.isEmpty()) return -1;
+        int lo = 0, hi = entries.size() - 1, result = -1;
+        while (lo <= hi) {
+            int mid = (lo + hi) >>> 1;    //防溢出
+            if (entries.get(mid).timestamp <= timeMs) {
+                result = mid;
+                lo = mid + 1;
+            } else {
+                hi = mid - 1;
+            }
+        }
+        return result;
+    }
+}
