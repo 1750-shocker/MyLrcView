@@ -8,5 +8,9 @@
         <attr name="lrcPreviewColor" format="color" />
         <attr name="lrcEdgeFadeEnabled" format="boolean" />
         <attr name="lrcEdgeFadeHeight" format="dimension" />
+        <attr name="lrcTextLeftPadding" format="dimension" />
+        <attr name="lrcDragTextLeftPadding" format="dimension" />
+        <attr name="lrcLineSpacing" format="dimension" />
+        <attr name="lrcTimestampTextSize" format="dimension" />
     </declare-styleable>
 </resources>

@@ -42,10 +42,13 @@ public class LyricView extends View {
     private Paint topFadePaint;
     private Paint bottomFadePaint;
     private float fadeHeightPx;
+    private float textLeftPaddingPx;
+    private float dragTextLeftPaddingPx;
+    private float lineSpacingPx;
 
     // 颜色（normalPaint.color 会在 onDraw 里临时切换，用字段记住默认值以便恢复）
     private int normalColor = 0xFF888888;
-    private int previewColor = 0xFFFFC107;
+    private int previewColor = 0xFFFFFFFF;
 
     // touch / preview 状态机
     private boolean isDragging;
@@ -71,6 +74,7 @@ public class LyricView extends View {
 
         float normalSize = sp(30f);
         float activeSize = sp(40f);
+        float timestampSize = sp(14f);
         int activeCol = 0xFFFFFFFF;
         fadeHeightPx = dp(80f);
 
@@ -85,17 +89,21 @@ public class LyricView extends View {
                 previewColor = ta.getColor(R.styleable.LyricView_lrcPreviewColor, previewColor);
                 edgeFadeEnabled = ta.getBoolean(R.styleable.LyricView_lrcEdgeFadeEnabled, edgeFadeEnabled);
                 fadeHeightPx = ta.getDimension(R.styleable.LyricView_lrcEdgeFadeHeight, fadeHeightPx);
+                textLeftPaddingPx = ta.getDimension(R.styleable.LyricView_lrcTextLeftPadding, textLeftPaddingPx);
+                dragTextLeftPaddingPx = ta.getDimension(R.styleable.LyricView_lrcDragTextLeftPadding, textLeftPaddingPx);
+                lineSpacingPx = ta.getDimension(R.styleable.LyricView_lrcLineSpacing, lineSpacingPx);
+                timestampSize = ta.getDimension(R.styleable.LyricView_lrcTimestampTextSize, timestampSize);
             } finally {
                 ta.recycle();
             }
         }
 
-        initPaints(normalSize, activeSize, activeCol);
+        initPaints(normalSize, activeSize, timestampSize, activeCol);
         animator = new LyricAnimator(this);
         touchSlop = ViewConfiguration.get(getContext()).getScaledTouchSlop();
     }
 
-    private void initPaints(float normalTextSizePx, float activeTextSizePx, int activeCol) {
+    private void initPaints(float normalTextSizePx, float activeTextSizePx, float timestampTextSizePx, int activeCol) {
         normalPaint = new TextPaint();
         normalPaint.setAntiAlias(true);
         normalPaint.setTextSize(normalTextSizePx);
@@ -108,7 +116,7 @@ public class LyricView extends View {
 
         timestampPaint = new TextPaint();
         timestampPaint.setAntiAlias(true);
-        timestampPaint.setTextSize(sp(14f));
+        timestampPaint.setTextSize(timestampTextSizePx);
         timestampPaint.setColor(previewColor);
 
         playButtonPaint = new Paint();
@@ -152,11 +160,21 @@ public class LyricView extends View {
         return TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, d, getResources().getDisplayMetrics());
     }
 
+    private int layoutWidth(int viewWidth) {
+        int reserve = (int) Math.max(textLeftPaddingPx, dragTextLeftPaddingPx);
+        int w = viewWidth - reserve;
+        return w > 0 ? w : viewWidth;
+    }
+
+    private float currentTextLeftPadding() {
+        return (isDragging || isPreviewing) ? dragTextLeftPaddingPx : textLeftPaddingPx;
+    }
+
     public void setLyrics(List<LyricEntry> entries) {
         engine = new LyricEngine(entries);
         currentIndex = -1;
         if (getWidth() > 0) {
-            engine.init(normalPaint, activePaint, getWidth());
+            engine.init(normalPaint, activePaint, layoutWidth(getWidth()), lineSpacingPx);
             snapToCurrent();
         }
         invalidate();
@@ -166,7 +184,7 @@ public class LyricView extends View {
     protected void onSizeChanged(int w, int h, int oldw, int oldh) {
         super.onSizeChanged(w, h, oldw, oldh);
         if (engine != null) {
-            engine.init(normalPaint, activePaint, w);
+            engine.init(normalPaint, activePaint, layoutWidth(w), lineSpacingPx);
             snapToCurrent();
         }
         // 重建渐隐 shader（依赖高度）
@@ -235,12 +253,12 @@ public class LyricView extends View {
             if (y + entry.lineHeight < 0) continue;
             if (y > getHeight()) break;
             canvas.save();
-            canvas.translate(0, y);
+            canvas.translate(currentTextLeftPadding(), y);
             if (i == previewIdx) {
                 normalPaint.setColor(previewColor);
                 entry.normalLayout.draw(canvas);
                 normalPaint.setColor(normalColor);
-            } else if (i == currentIndex) {
+            } else if (i == currentIndex && !isDragging && !isPreviewing) {
                 entry.activeLayout.draw(canvas);
             } else {
                 entry.normalLayout.draw(canvas);
@@ -266,18 +284,15 @@ public class LyricView extends View {
 
     private void drawPreviewTimestamp(Canvas canvas, int previewIdx, float scrollY) {
         LyricEntry entry = engine.entries.get(previewIdx);
-        // 找到 normalLayout 中最右的文本边界（考虑多行 center-align 每行宽度不同）
-        float maxRight = 0f;
-        for (int i = 0; i < entry.normalLayout.getLineCount(); i++) {
-            maxRight = Math.max(maxRight, entry.normalLayout.getLineRight(i));
-        }
-        float x = maxRight + dp(16f);
+        String text = formatTimestamp(entry.timestamp);
+        // 靠 LyricView 右边缘
+        float x = getWidth() - timestampPaint.measureText(text);
         // 竖直中心对齐 normalLayout 的可见文本区域
         float topY = entry.offsetY - scrollY;
         float visualCenterY = topY + entry.normalLayout.getHeight() / 2f;
         Paint.FontMetrics fm = timestampPaint.getFontMetrics();
         float baselineY = visualCenterY - (fm.ascent + fm.descent) / 2f;
-        canvas.drawText(formatTimestamp(entry.timestamp), x, baselineY, timestampPaint);
+        canvas.drawText(text, x, baselineY, timestampPaint);
     }
 
     private static String formatTimestamp(long ms) {
@@ -294,7 +309,7 @@ public class LyricView extends View {
     private void drawPlayButton(Canvas canvas) {
         float centerY = getHeight() / 2f;
         float size = dp(20f);
-        float left = dp(16f);
+        float left = 0f;
         Path path = new Path();
         path.moveTo(left, centerY - size / 2f);
         path.lineTo(left, centerY + size / 2f);
@@ -307,7 +322,7 @@ public class LyricView extends View {
         float centerY = getHeight() / 2f;
         // 48dp × 48dp 命中区（比视觉三角大，防误触）
         float hitHalf = dp(24f);
-        float centerX = dp(16f) + dp(20f) / 2f;
+        float centerX = dp(20f) / 2f;
         return Math.abs(x - centerX) < hitHalf && Math.abs(y - centerY) < hitHalf;
     }
 
