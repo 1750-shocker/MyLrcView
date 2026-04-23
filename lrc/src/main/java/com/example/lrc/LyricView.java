@@ -18,7 +18,10 @@ import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewConfiguration;
 
+import androidx.annotation.NonNull;
+
 import java.util.List;
+import java.util.Locale;
 
 public class LyricView extends View {
 
@@ -29,7 +32,7 @@ public class LyricView extends View {
     private static final long PREVIEW_TIMEOUT_MS = 4000L;
 
     private LyricEngine engine;
-    private LyricAnimator animator;
+    private final LyricAnimator animator;
     private int currentIndex = -1;
     private boolean edgeFadeEnabled = true;
 
@@ -56,7 +59,7 @@ public class LyricView extends View {
     private boolean pressedOnButton;
     private float lastTouchY;
     private float downY;
-    private int touchSlop;
+    private final int touchSlop;
     private final Handler previewHandler = new Handler(Looper.getMainLooper());
     private Runnable previewTimeoutRunnable;
     private OnSeekListener seekListener;
@@ -131,23 +134,6 @@ public class LyricView extends View {
         bottomFadePaint.setXfermode(dstIn);
     }
 
-    public void setNormalColor(int color) {
-        normalColor = color;
-        normalPaint.setColor(color);
-        invalidate();
-    }
-
-    public void setActiveColor(int color) {
-        activePaint.setColor(color);
-        invalidate();
-    }
-
-    public void setPreviewColor(int color) {
-        previewColor = color;
-        timestampPaint.setColor(color);
-        invalidate();
-    }
-
     public void setOnSeekListener(OnSeekListener l) {
         this.seekListener = l;
     }
@@ -215,7 +201,9 @@ public class LyricView extends View {
         animator.animateTo(computeTargetScrollY());
     }
 
-    /** 找到当前 scrollY 下屏幕竖直中心最接近的歌词行索引 */
+    /**
+     * 找到当前 scrollY 下屏幕竖直中心最接近的歌词行索引
+     */
     private int findLineNearestCenter() {
         if (engine == null || engine.entries.isEmpty()) return -1;
         float scrollY = animator.getValue();
@@ -235,7 +223,7 @@ public class LyricView extends View {
     }
 
     @Override
-    protected void onDraw(Canvas canvas) {
+    protected void onDraw(@NonNull Canvas canvas) {
         super.onDraw(canvas);
         if (engine == null || engine.entries.isEmpty()) return;
         float scrollY = animator.getValue();
@@ -301,9 +289,9 @@ public class LyricView extends View {
         long minutes = (totalSec % 3600) / 60;
         long seconds = totalSec % 60;
         if (hours > 0) {
-            return String.format("%02d:%02d:%02d", hours, minutes, seconds);
+            return String.format(Locale.US, "%02d:%02d:%02d", hours, minutes, seconds);
         }
-        return String.format("%02d:%02d", minutes, seconds);
+        return String.format(Locale.US, "%02d:%02d", minutes, seconds);
     }
 
     private void drawPlayButton(Canvas canvas) {
@@ -335,6 +323,13 @@ public class LyricView extends View {
             smoothScrollToCurrent();
         }
         // 拖动/预览期间只更新索引，滚动位置保持；超时/tap 后会归位
+    }
+
+    @Override
+    public boolean performClick() {
+        super.performClick();
+        // 触发点击时的行为（如果需要）
+        return true;
     }
 
     @Override
@@ -386,6 +381,7 @@ public class LyricView extends View {
                             seekListener.onSeekTo(engine.entries.get(previewIdx).timestamp);
                         }
                     }
+                    performClick();
                     invalidate();
                 } else if (isDragging) {
                     isDragging = false;
@@ -413,10 +409,5 @@ public class LyricView extends View {
             previewHandler.removeCallbacks(previewTimeoutRunnable);
             previewTimeoutRunnable = null;
         }
-    }
-
-    public void setEdgeFadeEnabled(boolean enabled) {
-        edgeFadeEnabled = enabled;
-        invalidate();
     }
 }
