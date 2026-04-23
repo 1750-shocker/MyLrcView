@@ -13,18 +13,23 @@ public class LyricEngine {
         this.entries = entries;
     }
 
-    public void init(TextPaint textPaint, int viewWidth) {
+    public void init(TextPaint normalPaint, TextPaint activePaint, int viewWidth) {
         float offsetY = 0f;
         for (LyricEntry entry : entries) {
-            entry.staticLayout = StaticLayout.Builder
-                    .obtain(entry.text, 0, entry.text.length(), textPaint, viewWidth)
-                    .setAlignment(Layout.Alignment.ALIGN_CENTER)
-                    .setIncludePad(false)
-                    .build();
-            entry.lineHeight = entry.staticLayout.getHeight();
+            entry.normalLayout = buildLayout(entry.text, normalPaint, viewWidth);
+            entry.activeLayout = buildLayout(entry.text, activePaint, viewWidth);
+            entry.lineHeight = entry.activeLayout.getHeight();  // 按 active（较大）撑满槽位
             entry.offsetY = offsetY;
             offsetY += entry.lineHeight;
         }
+    }
+
+    private static StaticLayout buildLayout(String text, TextPaint paint, int width) {
+        return StaticLayout.Builder
+                .obtain(text, 0, text.length(), paint, width)
+                .setAlignment(Layout.Alignment.ALIGN_CENTER)
+                .setIncludePad(false)
+                .build();
     }
 
     /**

@@ -36,17 +36,29 @@ public class LyricView extends View {
         normalPaint = new TextPaint();
         normalPaint.setAntiAlias(true);
         normalPaint.setTextSize(sp(40f));
+        normalPaint.setColor(0xFF888888);
 
         activePaint = new TextPaint();
         activePaint.setAntiAlias(true);
         activePaint.setTextSize(sp(50f));
+        activePaint.setColor(0xFFFFFFFF);
+    }
+
+    public void setNormalColor(int color) {
+        normalPaint.setColor(color);
+        invalidate();
+    }
+
+    public void setActiveColor(int color) {
+        activePaint.setColor(color);
+        invalidate();
     }
 
     private float sp(float sp) {
         return TypedValue.applyDimension(
-            TypedValue.COMPLEX_UNIT_SP,
-            sp,
-            getResources().getDisplayMetrics()
+                TypedValue.COMPLEX_UNIT_SP,
+                sp,
+                getResources().getDisplayMetrics()
         );
     }
 
@@ -54,7 +66,7 @@ public class LyricView extends View {
         engine = new LyricEngine(entries);
         currentIndex = -1;
         if (getWidth() > 0) {
-            engine.init(normalPaint, getWidth());
+            engine.init(normalPaint, activePaint, getWidth());
             resetScroll();
         }
         invalidate();
@@ -64,12 +76,14 @@ public class LyricView extends View {
     protected void onSizeChanged(int w, int h, int oldw, int oldh) {
         super.onSizeChanged(w, h, oldw, oldh);
         if (engine != null) {
-            engine.init(normalPaint, w);
+            engine.init(normalPaint, activePaint, w);
             resetScroll();
         }
     }
 
-    /** 前奏期（currentIndex == -1）把第一行停在中央偏下一行的位置 */
+    /**
+     * 前奏期（currentIndex == -1）把第一行停在中央偏下一行的位置
+     */
     private void resetScroll() {
         if (engine.entries.isEmpty()) return;
         LyricEntry first = engine.entries.get(0);
@@ -79,7 +93,18 @@ public class LyricView extends View {
     @Override
     protected void onDraw(Canvas canvas) {
         super.onDraw(canvas);
-        // TODO: draw lyric lines using engine, scrollY, normalPaint, activePaint
+        if (engine == null || engine.entries.isEmpty()) return;
+        for (int i = 0; i < engine.entries.size(); i++) {
+            LyricEntry entry = engine.entries.get(i);
+            float y = entry.offsetY - scrollY;
+            if (y + entry.lineHeight < 0) continue;
+            if (y > getHeight()) break;
+            canvas.save();
+            canvas.translate(0, y);
+            if (i == currentIndex) entry.activeLayout.draw(canvas);
+            else entry.normalLayout.draw(canvas);
+            canvas.restore();
+        }
     }
 
     public void setProgress(long timeMs) {
