@@ -12,7 +12,7 @@ import java.util.List;
 public class LyricView extends View {
 
     private LyricEngine engine;
-    private float scrollY;
+    private LyricAnimator animator;
     private int currentIndex = -1;
     private boolean edgeFadeEnabled = true;
 
@@ -42,6 +42,8 @@ public class LyricView extends View {
         activePaint.setAntiAlias(true);
         activePaint.setTextSize(sp(50f));
         activePaint.setColor(0xFFFFFFFF);
+
+        animator = new LyricAnimator(this);
     }
 
     public void setNormalColor(int color) {
@@ -81,22 +83,33 @@ public class LyricView extends View {
         }
     }
 
-    /** 按当前 currentIndex 把 scrollY 定到"该行在屏幕中央"位置；-1 时第一行位于中央下方一行 */
-    private void snapToCurrent() {
-        if (engine.entries.isEmpty() || getHeight() == 0) return;
+    /** 按 currentIndex 算"该行居中"的目标 scrollY；-1 时给出前奏等待位 */
+    private float computeTargetScrollY() {
         if (currentIndex < 0) {
             LyricEntry first = engine.entries.get(0);
-            scrollY = -(getHeight() - first.lineHeight) / 2f - first.lineHeight;
-        } else {
-            LyricEntry entry = engine.entries.get(currentIndex);
-            scrollY = entry.offsetY - (getHeight() - entry.lineHeight) / 2f;
+            return -(getHeight() - first.lineHeight) / 2f - first.lineHeight;
         }
+        LyricEntry entry = engine.entries.get(currentIndex);
+        return entry.offsetY - (getHeight() - entry.lineHeight) / 2f;
+    }
+
+    /** 无动画定位，初始化 / 尺寸变化 / 歌词切换时用 */
+    private void snapToCurrent() {
+        if (engine == null || engine.entries.isEmpty() || getHeight() == 0) return;
+        animator.snapTo(computeTargetScrollY());
+    }
+
+    /** 弹簧过渡，进度切行时用 */
+    private void smoothScrollToCurrent() {
+        if (engine == null || engine.entries.isEmpty() || getHeight() == 0) return;
+        animator.animateTo(computeTargetScrollY());
     }
 
     @Override
     protected void onDraw(Canvas canvas) {
         super.onDraw(canvas);
         if (engine == null || engine.entries.isEmpty()) return;
+        float scrollY = animator.getValue();
         for (int i = 0; i < engine.entries.size(); i++) {
             LyricEntry entry = engine.entries.get(i);
             float y = entry.offsetY - scrollY;
@@ -115,8 +128,7 @@ public class LyricView extends View {
         int idx = engine.findIndexAt(timeMs);
         if (idx == currentIndex) return;
         currentIndex = idx;
-        snapToCurrent();
-        invalidate();
+        smoothScrollToCurrent();
     }
 
     public void setEdgeFadeEnabled(boolean enabled) {
