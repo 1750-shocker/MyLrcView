@@ -1,6 +1,7 @@
 package com.example.lrc;
 
 import android.content.Context;
+import android.content.res.TypedArray;
 import android.graphics.Canvas;
 import android.graphics.LinearGradient;
 import android.graphics.Paint;
@@ -67,19 +68,43 @@ public class LyricView extends View {
 
     public LyricView(Context context, AttributeSet attrs, int defStyleAttr) {
         super(context, attrs, defStyleAttr);
-        init();
+
+        float normalSize = sp(30f);
+        float activeSize = sp(40f);
+        int activeCol = 0xFFFFFFFF;
+        fadeHeightPx = dp(80f);
+
+        if (attrs != null) {
+            TypedArray ta = context.obtainStyledAttributes(
+                    attrs, R.styleable.LyricView, defStyleAttr, 0);
+            try {
+                normalSize = ta.getDimension(R.styleable.LyricView_lrcNormalTextSize, normalSize);
+                activeSize = ta.getDimension(R.styleable.LyricView_lrcActiveTextSize, activeSize);
+                normalColor = ta.getColor(R.styleable.LyricView_lrcNormalColor, normalColor);
+                activeCol = ta.getColor(R.styleable.LyricView_lrcActiveColor, activeCol);
+                previewColor = ta.getColor(R.styleable.LyricView_lrcPreviewColor, previewColor);
+                edgeFadeEnabled = ta.getBoolean(R.styleable.LyricView_lrcEdgeFadeEnabled, edgeFadeEnabled);
+                fadeHeightPx = ta.getDimension(R.styleable.LyricView_lrcEdgeFadeHeight, fadeHeightPx);
+            } finally {
+                ta.recycle();
+            }
+        }
+
+        initPaints(normalSize, activeSize, activeCol);
+        animator = new LyricAnimator(this);
+        touchSlop = ViewConfiguration.get(getContext()).getScaledTouchSlop();
     }
 
-    private void init() {
+    private void initPaints(float normalTextSizePx, float activeTextSizePx, int activeCol) {
         normalPaint = new TextPaint();
         normalPaint.setAntiAlias(true);
-        normalPaint.setTextSize(sp(40f));
+        normalPaint.setTextSize(normalTextSizePx);
         normalPaint.setColor(normalColor);
 
         activePaint = new TextPaint();
         activePaint.setAntiAlias(true);
-        activePaint.setTextSize(sp(50f));
-        activePaint.setColor(0xFFFFFFFF);
+        activePaint.setTextSize(activeTextSizePx);
+        activePaint.setColor(activeCol);
 
         timestampPaint = new TextPaint();
         timestampPaint.setAntiAlias(true);
@@ -96,10 +121,6 @@ public class LyricView extends View {
         topFadePaint.setXfermode(dstIn);
         bottomFadePaint = new Paint();
         bottomFadePaint.setXfermode(dstIn);
-        fadeHeightPx = dp(80f);
-
-        animator = new LyricAnimator(this);
-        touchSlop = ViewConfiguration.get(getContext()).getScaledTouchSlop();
     }
 
     public void setNormalColor(int color) {

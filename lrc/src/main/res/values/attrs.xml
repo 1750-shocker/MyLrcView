@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <declare-styleable name="LyricView">
+        <attr name="lrcNormalTextSize" format="dimension" />
+        <attr name="lrcActiveTextSize" format="dimension" />
+        <attr name="lrcNormalColor" format="color" />
+        <attr name="lrcActiveColor" format="color" />
+        <attr name="lrcPreviewColor" format="color" />
+        <attr name="lrcEdgeFadeEnabled" format="boolean" />
+        <attr name="lrcEdgeFadeHeight" format="dimension" />
+    </declare-styleable>
+</resources>

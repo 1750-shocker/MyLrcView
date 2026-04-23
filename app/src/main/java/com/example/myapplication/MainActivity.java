@@ -1,6 +1,5 @@
 package com.example.myapplication;
 
-import android.graphics.Color;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -54,8 +53,6 @@ public class MainActivity extends AppCompatActivity {
         });
 
         lyric = findViewById(R.id.lyric_view);
-        lyric.setNormalColor(Color.parseColor("#888888"));
-        lyric.setActiveColor(Color.WHITE);
         lyric.setLyrics(LrcParser.parseLrc(SAMPLE_LRC));
         lyric.setOnSeekListener(timeMs -> simulatedMs = timeMs);
     }
