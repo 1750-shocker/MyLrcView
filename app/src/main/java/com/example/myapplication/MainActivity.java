@@ -57,6 +57,7 @@ public class MainActivity extends AppCompatActivity {
         lyric.setNormalColor(Color.parseColor("#888888"));
         lyric.setActiveColor(Color.WHITE);
         lyric.setLyrics(LrcParser.parseLrc(SAMPLE_LRC));
+        lyric.setOnSeekListener(timeMs -> simulatedMs = timeMs);
     }
 
     @Override

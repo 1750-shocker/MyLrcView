@@ -41,4 +41,9 @@ class LyricAnimator {
     void animateTo(float target) {
         spring.animateToFinalPosition(target);
     }
+
+    /** 打断正在进行的动画（手指触控时用） */
+    void cancel() {
+        if (spring.isRunning()) spring.cancel();
+    }
 }

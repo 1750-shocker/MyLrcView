@@ -2,14 +2,30 @@ package com.example.lrc;
 
 import android.content.Context;
 import android.graphics.Canvas;
+import android.graphics.LinearGradient;
+import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.PorterDuff;
+import android.graphics.PorterDuffXfermode;
+import android.graphics.Shader;
+import android.os.Handler;
+import android.os.Looper;
 import android.text.TextPaint;
 import android.util.AttributeSet;
 import android.util.TypedValue;
+import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewConfiguration;
 
 import java.util.List;
 
 public class LyricView extends View {
+
+    public interface OnSeekListener {
+        void onSeekTo(long timeMs);
+    }
+
+    private static final long PREVIEW_TIMEOUT_MS = 4000L;
 
     private LyricEngine engine;
     private LyricAnimator animator;
@@ -18,6 +34,28 @@ public class LyricView extends View {
 
     private TextPaint normalPaint;
     private TextPaint activePaint;
+    private TextPaint timestampPaint;
+    private Paint playButtonPaint;
+
+    // 顶/底渐隐蒙层（DST_IN 把 dst 的 alpha 与 shader alpha 相乘）
+    private Paint topFadePaint;
+    private Paint bottomFadePaint;
+    private float fadeHeightPx;
+
+    // 颜色（normalPaint.color 会在 onDraw 里临时切换，用字段记住默认值以便恢复）
+    private int normalColor = 0xFF888888;
+    private int previewColor = 0xFFFFC107;
+
+    // touch / preview 状态机
+    private boolean isDragging;
+    private boolean isPreviewing;
+    private boolean pressedOnButton;
+    private float lastTouchY;
+    private float downY;
+    private int touchSlop;
+    private final Handler previewHandler = new Handler(Looper.getMainLooper());
+    private Runnable previewTimeoutRunnable;
+    private OnSeekListener seekListener;
 
     public LyricView(Context context) {
         this(context, null);
@@ -36,17 +74,36 @@ public class LyricView extends View {
         normalPaint = new TextPaint();
         normalPaint.setAntiAlias(true);
         normalPaint.setTextSize(sp(40f));
-        normalPaint.setColor(0xFF888888);
+        normalPaint.setColor(normalColor);
 
         activePaint = new TextPaint();
         activePaint.setAntiAlias(true);
         activePaint.setTextSize(sp(50f));
         activePaint.setColor(0xFFFFFFFF);
 
+        timestampPaint = new TextPaint();
+        timestampPaint.setAntiAlias(true);
+        timestampPaint.setTextSize(sp(14f));
+        timestampPaint.setColor(previewColor);
+
+        playButtonPaint = new Paint();
+        playButtonPaint.setAntiAlias(true);
+        playButtonPaint.setColor(0xFFFFFFFF);
+        playButtonPaint.setStyle(Paint.Style.FILL);
+
+        PorterDuffXfermode dstIn = new PorterDuffXfermode(PorterDuff.Mode.DST_IN);
+        topFadePaint = new Paint();
+        topFadePaint.setXfermode(dstIn);
+        bottomFadePaint = new Paint();
+        bottomFadePaint.setXfermode(dstIn);
+        fadeHeightPx = dp(80f);
+
         animator = new LyricAnimator(this);
+        touchSlop = ViewConfiguration.get(getContext()).getScaledTouchSlop();
     }
 
     public void setNormalColor(int color) {
+        normalColor = color;
         normalPaint.setColor(color);
         invalidate();
     }
@@ -56,12 +113,22 @@ public class LyricView extends View {
         invalidate();
     }
 
+    public void setPreviewColor(int color) {
+        previewColor = color;
+        timestampPaint.setColor(color);
+        invalidate();
+    }
+
+    public void setOnSeekListener(OnSeekListener l) {
+        this.seekListener = l;
+    }
+
     private float sp(float sp) {
-        return TypedValue.applyDimension(
-                TypedValue.COMPLEX_UNIT_SP,
-                sp,
-                getResources().getDisplayMetrics()
-        );
+        return TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, sp, getResources().getDisplayMetrics());
+    }
+
+    private float dp(float d) {
+        return TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, d, getResources().getDisplayMetrics());
     }
 
     public void setLyrics(List<LyricEntry> entries) {
@@ -81,9 +148,15 @@ public class LyricView extends View {
             engine.init(normalPaint, activePaint, w);
             snapToCurrent();
         }
+        // 重建渐隐 shader（依赖高度）
+        topFadePaint.setShader(new LinearGradient(
+                0, 0, 0, fadeHeightPx,
+                0x00000000, 0xFF000000, Shader.TileMode.CLAMP));
+        bottomFadePaint.setShader(new LinearGradient(
+                0, h - fadeHeightPx, 0, h,
+                0xFF000000, 0x00000000, Shader.TileMode.CLAMP));
     }
 
-    /** 按 currentIndex 算"该行居中"的目标 scrollY；-1 时给出前奏等待位 */
     private float computeTargetScrollY() {
         if (currentIndex < 0) {
             LyricEntry first = engine.entries.get(0);
@@ -93,16 +166,33 @@ public class LyricView extends View {
         return entry.offsetY - (getHeight() - entry.lineHeight) / 2f;
     }
 
-    /** 无动画定位，初始化 / 尺寸变化 / 歌词切换时用 */
     private void snapToCurrent() {
         if (engine == null || engine.entries.isEmpty() || getHeight() == 0) return;
         animator.snapTo(computeTargetScrollY());
     }
 
-    /** 弹簧过渡，进度切行时用 */
     private void smoothScrollToCurrent() {
         if (engine == null || engine.entries.isEmpty() || getHeight() == 0) return;
         animator.animateTo(computeTargetScrollY());
+    }
+
+    /** 找到当前 scrollY 下屏幕竖直中心最接近的歌词行索引 */
+    private int findLineNearestCenter() {
+        if (engine == null || engine.entries.isEmpty()) return -1;
+        float scrollY = animator.getValue();
+        float centerY = scrollY + getHeight() / 2f;
+        int best = 0;
+        float bestDist = Float.MAX_VALUE;
+        for (int i = 0; i < engine.entries.size(); i++) {
+            LyricEntry entry = engine.entries.get(i);
+            float lineCenter = entry.offsetY + entry.lineHeight / 2f;
+            float dist = Math.abs(lineCenter - centerY);
+            if (dist < bestDist) {
+                bestDist = dist;
+                best = i;
+            }
+        }
+        return best;
     }
 
     @Override
@@ -110,6 +200,14 @@ public class LyricView extends View {
         super.onDraw(canvas);
         if (engine == null || engine.entries.isEmpty()) return;
         float scrollY = animator.getValue();
+        int previewIdx = (isDragging || isPreviewing) ? findLineNearestCenter() : -1;
+
+        // 需要渐隐：先 saveLayer 到离屏缓冲，画完歌词再用 DST_IN 应用顶/底蒙层
+        int layerSave = -1;
+        if (edgeFadeEnabled) {
+            layerSave = canvas.saveLayer(0, 0, getWidth(), getHeight(), null);
+        }
+
         for (int i = 0; i < engine.entries.size(); i++) {
             LyricEntry entry = engine.entries.get(i);
             float y = entry.offsetY - scrollY;
@@ -117,10 +215,79 @@ public class LyricView extends View {
             if (y > getHeight()) break;
             canvas.save();
             canvas.translate(0, y);
-            if (i == currentIndex) entry.activeLayout.draw(canvas);
-            else entry.normalLayout.draw(canvas);
+            if (i == previewIdx) {
+                normalPaint.setColor(previewColor);
+                entry.normalLayout.draw(canvas);
+                normalPaint.setColor(normalColor);
+            } else if (i == currentIndex) {
+                entry.activeLayout.draw(canvas);
+            } else {
+                entry.normalLayout.draw(canvas);
+            }
             canvas.restore();
         }
+
+        if (previewIdx >= 0) {
+            drawPreviewTimestamp(canvas, previewIdx, scrollY);
+        }
+
+        if (edgeFadeEnabled) {
+            canvas.drawRect(0, 0, getWidth(), fadeHeightPx, topFadePaint);
+            canvas.drawRect(0, getHeight() - fadeHeightPx, getWidth(), getHeight(), bottomFadePaint);
+            canvas.restoreToCount(layerSave);
+        }
+
+        // 按钮在渐隐外绘制，始终完全不透明
+        if (isDragging || isPreviewing) {
+            drawPlayButton(canvas);
+        }
+    }
+
+    private void drawPreviewTimestamp(Canvas canvas, int previewIdx, float scrollY) {
+        LyricEntry entry = engine.entries.get(previewIdx);
+        // 找到 normalLayout 中最右的文本边界（考虑多行 center-align 每行宽度不同）
+        float maxRight = 0f;
+        for (int i = 0; i < entry.normalLayout.getLineCount(); i++) {
+            maxRight = Math.max(maxRight, entry.normalLayout.getLineRight(i));
+        }
+        float x = maxRight + dp(16f);
+        // 竖直中心对齐 normalLayout 的可见文本区域
+        float topY = entry.offsetY - scrollY;
+        float visualCenterY = topY + entry.normalLayout.getHeight() / 2f;
+        Paint.FontMetrics fm = timestampPaint.getFontMetrics();
+        float baselineY = visualCenterY - (fm.ascent + fm.descent) / 2f;
+        canvas.drawText(formatTimestamp(entry.timestamp), x, baselineY, timestampPaint);
+    }
+
+    private static String formatTimestamp(long ms) {
+        long totalSec = ms / 1000;
+        long hours = totalSec / 3600;
+        long minutes = (totalSec % 3600) / 60;
+        long seconds = totalSec % 60;
+        if (hours > 0) {
+            return String.format("%02d:%02d:%02d", hours, minutes, seconds);
+        }
+        return String.format("%02d:%02d", minutes, seconds);
+    }
+
+    private void drawPlayButton(Canvas canvas) {
+        float centerY = getHeight() / 2f;
+        float size = dp(20f);
+        float left = dp(16f);
+        Path path = new Path();
+        path.moveTo(left, centerY - size / 2f);
+        path.lineTo(left, centerY + size / 2f);
+        path.lineTo(left + size, centerY);
+        path.close();
+        canvas.drawPath(path, playButtonPaint);
+    }
+
+    private boolean isPointInPlayButton(float x, float y) {
+        float centerY = getHeight() / 2f;
+        // 48dp × 48dp 命中区（比视觉三角大，防误触）
+        float hitHalf = dp(24f);
+        float centerX = dp(16f) + dp(20f) / 2f;
+        return Math.abs(x - centerX) < hitHalf && Math.abs(y - centerY) < hitHalf;
     }
 
     public void setProgress(long timeMs) {
@@ -128,7 +295,88 @@ public class LyricView extends View {
         int idx = engine.findIndexAt(timeMs);
         if (idx == currentIndex) return;
         currentIndex = idx;
-        smoothScrollToCurrent();
+        if (!isDragging && !isPreviewing) {
+            smoothScrollToCurrent();
+        }
+        // 拖动/预览期间只更新索引，滚动位置保持；超时/tap 后会归位
+    }
+
+    @Override
+    public boolean onTouchEvent(MotionEvent e) {
+        float y = e.getY();
+        float x = e.getX();
+        switch (e.getActionMasked()) {
+            case MotionEvent.ACTION_DOWN:
+                downY = y;
+                lastTouchY = y;
+                if (isPreviewing && isPointInPlayButton(x, y)) {
+                    pressedOnButton = true;
+                    cancelPreviewTimeout();
+                } else {
+                    pressedOnButton = false;
+                    isDragging = true;
+                    isPreviewing = false;
+                    cancelPreviewTimeout();
+                    animator.cancel();
+                }
+                return true;
+            case MotionEvent.ACTION_MOVE:
+                if (pressedOnButton) {
+                    // 按住按钮然后滑走 → 转为拖动
+                    if (Math.abs(y - downY) > touchSlop) {
+                        pressedOnButton = false;
+                        isDragging = true;
+                        lastTouchY = y;
+                        animator.cancel();
+                    }
+                    return true;
+                }
+                if (isDragging) {
+                    float dy = y - lastTouchY;
+                    lastTouchY = y;
+                    animator.snapTo(animator.getValue() - dy);
+                }
+                return true;
+            case MotionEvent.ACTION_UP:
+            case MotionEvent.ACTION_CANCEL:
+                if (pressedOnButton) {
+                    pressedOnButton = false;
+                    int previewIdx = findLineNearestCenter();
+                    isPreviewing = false;
+                    if (previewIdx >= 0) {
+                        currentIndex = previewIdx;
+                        smoothScrollToCurrent();
+                        if (seekListener != null) {
+                            seekListener.onSeekTo(engine.entries.get(previewIdx).timestamp);
+                        }
+                    }
+                    invalidate();
+                } else if (isDragging) {
+                    isDragging = false;
+                    isPreviewing = true;
+                    schedulePreviewTimeout();
+                    invalidate();
+                }
+                return true;
+        }
+        return super.onTouchEvent(e);
+    }
+
+    private void schedulePreviewTimeout() {
+        cancelPreviewTimeout();
+        previewTimeoutRunnable = () -> {
+            isPreviewing = false;
+            smoothScrollToCurrent();
+            invalidate();
+        };
+        previewHandler.postDelayed(previewTimeoutRunnable, PREVIEW_TIMEOUT_MS);
+    }
+
+    private void cancelPreviewTimeout() {
+        if (previewTimeoutRunnable != null) {
+            previewHandler.removeCallbacks(previewTimeoutRunnable);
+            previewTimeoutRunnable = null;
+        }
     }
 
     public void setEdgeFadeEnabled(boolean enabled) {
