@@ -152,6 +152,13 @@ public class LyricView extends View {
         return w > 0 ? w : viewWidth;
     }
 
+    private int dragLayoutWidth(int viewWidth) {
+        // Reserve right space for the widest possible timestamp ("00:00:00") plus a small gap
+        float timestampReserve = timestampPaint.measureText("00:00:00") + dp(4f);
+        int w = layoutWidth(viewWidth) - (int) timestampReserve;
+        return w > 0 ? w : layoutWidth(viewWidth);
+    }
+
     private float currentTextLeftPadding() {
         return (isDragging || isPreviewing) ? dragTextLeftPaddingPx : textLeftPaddingPx;
     }
@@ -160,7 +167,7 @@ public class LyricView extends View {
         engine = new LyricEngine(entries);
         currentIndex = -1;
         if (getWidth() > 0) {
-            engine.init(normalPaint, activePaint, layoutWidth(getWidth()), lineSpacingPx);
+            engine.init(normalPaint, activePaint, dragLayoutWidth(getWidth()), layoutWidth(getWidth()), lineSpacingPx);
             snapToCurrent();
         }
         invalidate();
@@ -170,7 +177,7 @@ public class LyricView extends View {
     protected void onSizeChanged(int w, int h, int oldw, int oldh) {
         super.onSizeChanged(w, h, oldw, oldh);
         if (engine != null) {
-            engine.init(normalPaint, activePaint, layoutWidth(w), lineSpacingPx);
+            engine.init(normalPaint, activePaint, dragLayoutWidth(w), layoutWidth(w), lineSpacingPx);
             snapToCurrent();
         }
         // 重建渐隐 shader（依赖高度）

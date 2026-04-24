@@ -16,6 +16,8 @@
         app:lrcNormalTextSize="18sp"
         app:lrcActiveTextSize="22sp"
         app:lrcEdgeFadeEnabled="true"
-        app:lrcEdgeFadeHeight="80dp" />
+        app:lrcEdgeFadeHeight="80dp"
+        app:lrcTimestampTextSize="18sp"
+        app:lrcDragTextLeftPadding="20dp"/>
 
 </FrameLayout>

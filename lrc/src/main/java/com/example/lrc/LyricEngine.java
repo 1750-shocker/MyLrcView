@@ -13,12 +13,12 @@ public class LyricEngine {
         this.entries = entries;
     }
 
-    public void init(TextPaint normalPaint, TextPaint activePaint, int viewWidth, float extraLineSpacing) {
+    public void init(TextPaint normalPaint, TextPaint activePaint, int normalWidth, int activeWidth, float extraLineSpacing) {
         float offsetY = 0f;
         for (LyricEntry entry : entries) {
-            entry.normalLayout = buildLayout(entry.text, normalPaint, viewWidth);
-            entry.activeLayout = buildLayout(entry.text, activePaint, viewWidth);
-            entry.lineHeight = entry.activeLayout.getHeight() + extraLineSpacing;
+            entry.normalLayout = buildLayout(entry.text, normalPaint, normalWidth);
+            entry.activeLayout = buildLayout(entry.text, activePaint, activeWidth);
+            entry.lineHeight = Math.max(entry.normalLayout.getHeight(), entry.activeLayout.getHeight()) + extraLineSpacing;
             entry.offsetY = offsetY;
             offsetY += entry.lineHeight;
         }
