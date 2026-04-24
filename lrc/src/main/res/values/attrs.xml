@@ -12,5 +12,6 @@
         <attr name="lrcDragTextLeftPadding" format="dimension" />
         <attr name="lrcLineSpacing" format="dimension" />
         <attr name="lrcTimestampTextSize" format="dimension" />
+        <attr name="lrcPlayButtonSrc" format="reference" />
     </declare-styleable>
 </resources>

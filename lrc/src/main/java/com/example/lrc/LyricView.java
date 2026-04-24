@@ -9,6 +9,7 @@ import android.graphics.Path;
 import android.graphics.PorterDuff;
 import android.graphics.PorterDuffXfermode;
 import android.graphics.Shader;
+import android.graphics.drawable.Drawable;
 import android.os.Handler;
 import android.os.Looper;
 import android.text.TextPaint;
@@ -40,6 +41,7 @@ public class LyricView extends View {
     private TextPaint activePaint;
     private TextPaint timestampPaint;
     private Paint playButtonPaint;
+    private Drawable playButtonDrawable;
 
     // 顶/底渐隐蒙层（DST_IN 把 dst 的 alpha 与 shader alpha 相乘）
     private Paint topFadePaint;
@@ -96,6 +98,7 @@ public class LyricView extends View {
                 dragTextLeftPaddingPx = ta.getDimension(R.styleable.LyricView_lrcDragTextLeftPadding, textLeftPaddingPx);
                 lineSpacingPx = ta.getDimension(R.styleable.LyricView_lrcLineSpacing, lineSpacingPx);
                 timestampSize = ta.getDimension(R.styleable.LyricView_lrcTimestampTextSize, timestampSize);
+                playButtonDrawable = ta.getDrawable(R.styleable.LyricView_lrcPlayButtonSrc);
             } finally {
                 ta.recycle();
             }
@@ -303,22 +306,37 @@ public class LyricView extends View {
 
     private void drawPlayButton(Canvas canvas) {
         float centerY = getHeight() / 2f;
-        float size = dp(20f);
-        float left = 0f;
-        Path path = new Path();
-        path.moveTo(left, centerY - size / 2f);
-        path.lineTo(left, centerY + size / 2f);
-        path.lineTo(left + size, centerY);
-        path.close();
-        canvas.drawPath(path, playButtonPaint);
+        if (playButtonDrawable != null) {
+            int iw = playButtonDrawable.getIntrinsicWidth();
+            int ih = playButtonDrawable.getIntrinsicHeight();
+            int w = iw > 0 ? iw : (int) dp(40f);
+            int h = ih > 0 ? ih : (int) dp(40f);
+            playButtonDrawable.setBounds(0, (int) (centerY - h / 2f), w, (int) (centerY + h / 2f));
+            playButtonDrawable.draw(canvas);
+        } else {
+            // 等边三角形：底边长 size，底边在左侧，尖朝右
+            float size = dp(20f);
+            float apexX = size * (float) Math.sqrt(3) / 2f;
+            Path path = new Path();
+            path.moveTo(0, centerY - size / 2f);
+            path.lineTo(0, centerY + size / 2f);
+            path.lineTo(apexX, centerY);
+            path.close();
+            canvas.drawPath(path, playButtonPaint);
+        }
     }
 
     private boolean isPointInPlayButton(float x, float y) {
         float centerY = getHeight() / 2f;
-        // 48dp × 48dp 命中区（比视觉三角大，防误触）
-        float hitHalf = dp(24f);
-        float centerX = dp(20f) / 2f;
-        return Math.abs(x - centerX) < hitHalf && Math.abs(y - centerY) < hitHalf;
+        float hitHalfH = dp(24f);
+        float hitRight;
+        if (playButtonDrawable != null) {
+            int iw = playButtonDrawable.getIntrinsicWidth();
+            hitRight = (iw > 0 ? iw : dp(40f)) + dp(8f);
+        } else {
+            hitRight = dp(20f) * (float) Math.sqrt(3) / 2f + dp(8f);
+        }
+        return x >= 0 && x <= hitRight && Math.abs(y - centerY) <= hitHalfH;
     }
 
     public void setProgress(long timeMs) {
