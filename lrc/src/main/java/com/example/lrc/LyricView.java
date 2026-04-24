@@ -29,7 +29,7 @@ public class LyricView extends View {
         void onSeekTo(long timeMs);
     }
 
-    private static final long PREVIEW_TIMEOUT_MS = 4000L;
+    private static final long PREVIEW_TIMEOUT_MS = 3500L;
 
     private LyricEngine engine;
     private final LyricAnimator animator;
@@ -77,7 +77,7 @@ public class LyricView extends View {
 
         float normalSize = sp(30f);
         float activeSize = sp(40f);
-        float timestampSize = sp(14f);
+        float timestampSize = sp(28f);
         int activeCol = 0xFFFFFFFF;
         fadeHeightPx = dp(80f);
 
@@ -317,7 +317,7 @@ public class LyricView extends View {
     public void setProgress(long timeMs) {
         if (engine == null || engine.entries.isEmpty()) return;
         int idx = engine.findIndexAt(timeMs);
-        if (idx == currentIndex) return;
+        if (idx == currentIndex) return; //歌词变行时才触发滚动
         currentIndex = idx;
         if (!isDragging && !isPreviewing) {
             smoothScrollToCurrent();
