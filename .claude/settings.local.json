@@ -1,0 +1,12 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(git add *)",
+      "Bash(git commit -m ' *)",
+      "Bash(xargs grep *)",
+      "Bash(./gradlew :lrc:assembleDebug --console=plain)",
+      "Bash(./gradlew :app:assembleDebug --console=plain)",
+      "Bash(./gradlew :modules:cloud_music:compileDebugJavaWithJavac --console=plain)"
+    ]
+  }
+}

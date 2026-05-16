@@ -18,13 +18,34 @@ public class LyricEngine {
         for (LyricEntry entry : entries) {
             entry.normalLayout = buildLayout(entry.text, normalPaint, normalWidth);
             entry.activeLayout = buildLayout(entry.text, activePaint, activeWidth);
+            entry.highlightLayout = buildLayout(entry.text, activePaint, activeWidth);
+            entry.initHighlightData(buildWordPieceWidths(entry, activePaint), getLayoutFlowWidth(entry.highlightLayout));
             entry.lineHeight = Math.max(entry.normalLayout.getHeight(), entry.activeLayout.getHeight()) + extraLineSpacing;
             entry.offsetY = offsetY;
             offsetY += entry.lineHeight;
         }
     }
 
-    private static StaticLayout buildLayout(String text, TextPaint paint, int width) {
+    private static float[] buildWordPieceWidths(LyricEntry entry, TextPaint paint) {
+        if (!entry.hasWordPieces()) {
+            return new float[0];
+        }
+        float[] widths = new float[entry.wordPieces.size()];
+        for (int i = 0; i < entry.wordPieces.size(); i++) {
+            widths[i] = paint.measureText(entry.wordPieces.get(i).text);
+        }
+        return widths;
+    }
+
+    private static float getLayoutFlowWidth(StaticLayout layout) {
+        float width = 0f;
+        for (int i = 0; i < layout.getLineCount(); i++) {
+            width += layout.getLineWidth(i);
+        }
+        return width;
+    }
+
+    static StaticLayout buildLayout(String text, TextPaint paint, int width) {
         return StaticLayout.Builder
                 .obtain(text, 0, text.length(), paint, width)
                 .setAlignment(Layout.Alignment.ALIGN_NORMAL)

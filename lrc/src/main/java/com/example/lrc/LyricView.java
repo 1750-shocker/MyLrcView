@@ -39,6 +39,7 @@ public class LyricView extends View {
 
     private TextPaint normalPaint;
     private TextPaint activePaint;
+    private TextPaint highlightPaint;
     private TextPaint timestampPaint;
     private Paint playButtonPaint;
     private Drawable playButtonDrawable;
@@ -61,6 +62,7 @@ public class LyricView extends View {
     private boolean pressedOnButton;
     private float lastTouchY;
     private float downY;
+    private long currentProgressMs;
     private final int touchSlop;
     private final Handler previewHandler = new Handler(Looper.getMainLooper());
     private Runnable previewTimeoutRunnable;
@@ -118,7 +120,13 @@ public class LyricView extends View {
         activePaint = new TextPaint();
         activePaint.setAntiAlias(true);
         activePaint.setTextSize(activeTextSizePx);
-        activePaint.setColor(activeCol);
+        activePaint.setColor(normalColor);
+
+        highlightPaint = new TextPaint();
+        highlightPaint.setAntiAlias(true);
+        highlightPaint.setTextSize(activeTextSizePx);
+        highlightPaint.setColor(0xFFFFFFFF);
+        highlightPaint.setAlpha(255);
 
         timestampPaint = new TextPaint();
         timestampPaint.setAntiAlias(true);
@@ -258,6 +266,7 @@ public class LyricView extends View {
                 normalPaint.setColor(normalColor);
             } else if (i == currentIndex && !isDragging && !isPreviewing) {
                 entry.activeLayout.draw(canvas);
+                drawHighlightLayout(canvas, entry);
             } else {
                 entry.normalLayout.draw(canvas);
             }
@@ -291,6 +300,31 @@ public class LyricView extends View {
         Paint.FontMetrics fm = timestampPaint.getFontMetrics();
         float baselineY = visualCenterY - (fm.ascent + fm.descent) / 2f;
         canvas.drawText(text, x, baselineY, timestampPaint);
+    }
+
+    private void drawHighlightLayout(Canvas canvas, LyricEntry entry) {
+        if (entry.highlightLayout == null) {
+            return;
+        }
+        float remainingWidth = entry.getHighlightedFlowWidth(currentProgressMs);
+        if (remainingWidth <= 0f) {
+            return;
+        }
+        for (int line = 0; line < entry.highlightLayout.getLineCount() && remainingWidth > 0f; line++) {
+            float lineWidth = entry.highlightLayout.getLineWidth(line);
+            if (lineWidth <= 0f) {
+                continue;
+            }
+            float revealWidth = Math.min(remainingWidth, lineWidth);
+            float lineLeft = entry.highlightLayout.getLineLeft(line);
+            int lineTop = entry.highlightLayout.getLineTop(line);
+            int lineBottom = entry.highlightLayout.getLineBottom(line);
+            canvas.save();
+            canvas.clipRect(lineLeft, lineTop, lineLeft + revealWidth, lineBottom);
+            entry.highlightLayout.draw(canvas);
+            canvas.restore();
+            remainingWidth -= lineWidth;
+        }
     }
 
     private static String formatTimestamp(long ms) {
@@ -341,12 +375,19 @@ public class LyricView extends View {
 
     public void setProgress(long timeMs) {
         if (engine == null || engine.entries.isEmpty()) return;
+        currentProgressMs = timeMs;
         int idx = engine.findIndexAt(timeMs);
-        if (idx == currentIndex) return; //歌词变行时才触发滚动
+        if (idx == currentIndex) {
+            if (idx >= 0 && idx < engine.entries.size() && engine.entries.get(idx).hasWordPieces()) {
+                invalidate();
+            }
+            return;
+        }
         currentIndex = idx;
         if (!isDragging && !isPreviewing) {
             smoothScrollToCurrent();
         }
+        invalidate();
         // 拖动/预览期间只更新索引，滚动位置保持；超时/tap 后会归位
     }
 

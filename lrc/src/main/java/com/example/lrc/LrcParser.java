@@ -32,4 +32,8 @@ public class LrcParser {
         }
         return entries;
     }
+
+    public static List<LyricEntry> parseHimalayaAiDocument(String rawDocument) {
+        return AiDocParser.parse(rawDocument);
+    }
 }
